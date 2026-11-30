@@ -69,7 +69,7 @@ try {
             finally { $inputStream.Dispose() }
         }
 
-        $installText = (Get-Content -LiteralPath $installTemplate -Raw).Replace('{{VERSION}}', $version)
+        $installText = (Get-Content -LiteralPath $installTemplate -Raw -Encoding UTF8).Replace('{{VERSION}}', $version)
         $installBytes = [System.Text.UTF8Encoding]::new($false).GetBytes($installText)
         $entry = $archive.CreateEntry("$packageName/INSTALL.md", [System.IO.Compression.CompressionLevel]::Optimal)
         $entryStream = $entry.Open()
