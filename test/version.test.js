@@ -31,3 +31,16 @@ test('the manifest names the Chrome version that introduced MAIN world scripts',
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
   assert.equal(manifest.minimum_chrome_version, '111');
 });
+
+test('fork release links point to the fork', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  const source = fs.readFileSync(path.join(root, 'streamliner.user.js'), 'utf8');
+  const popup = fs.readFileSync(path.join(root, 'popup.html'), 'utf8');
+  const fork = 'GunnarN68/streamliner-for-scala-content-manager';
+
+  assert.match(manifest.version_name, /Gunnar fork/);
+  for (const key of ['homepageURL', 'supportURL', 'downloadURL', 'updateURL']) {
+    assert.match(source, new RegExp(`^// @${key}\\s+https://(?:raw\\.githubusercontent|github)\\.com/${fork}`, 'm'));
+  }
+  assert.match(popup, new RegExp(`href="https://github\\.com/${fork}"`));
+});

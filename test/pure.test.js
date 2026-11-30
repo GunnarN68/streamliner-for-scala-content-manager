@@ -771,7 +771,7 @@ test('Content Manager 13.70 boots with its favicon and data-main loader', () => 
     icon: 'webapp/favicon.ico?_=13.70.01',
     main: 'js/dist/main.js?_=13.70.01'
   } });
-  assert.equal(app.streamliner.version, '1.55.2');
+  assert.equal(app.streamliner.version, require('../manifest.json').version);
 });
 
 // A stand-in for the app's language file: jquery.i18n.properties answers a

@@ -18,6 +18,9 @@
 *.local.html
 NOTES.md
 
+# Generated customer packages
+dist/
+
 # Python
 __pycache__/
 

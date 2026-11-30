@@ -167,7 +167,7 @@ userscripts on by hand. On Firefox and Safari userscripts are the only route.
 1. Install a userscript manager. [Violentmonkey](https://violentmonkey.github.io/)
    is open source and works on Chrome, Firefox and Safari.
    [Tampermonkey](https://www.tampermonkey.net/) is the other common choice.
-2. Open the [install link](https://raw.githubusercontent.com/pcherna/streamliner-for-scala-content-manager/main/streamliner.user.js). The manager offers to install it.
+2. Open the [install link for this fork](https://raw.githubusercontent.com/GunnarN68/streamliner-for-scala-content-manager/main/streamliner.user.js). The manager offers to install it.
 3. Reload any open Content Manager tab.
 
 The manager checks that same URL for updates, and finds one whenever the
@@ -207,7 +207,7 @@ Streamliner is tested against the following versions of Scala Content Manager.
 
 ## Contact
 
-Please report bugs and request features on [GitHub Issues](https://github.com/pcherna/streamliner-for-scala-content-manager/issues).
+Please report bugs and request features for this fork on [GitHub Issues](https://github.com/GunnarN68/streamliner-for-scala-content-manager/issues).
 
 [Peter Cherna](https://github.com/pcherna) is available for contract work on Scala digital signage systems, including Content Manager, Player, and Designer. His work includes setup, scripting, data integration, troubleshooting, and custom tooling. Email him at [consulting@nightblade.net](mailto:consulting@nightblade.net).
 

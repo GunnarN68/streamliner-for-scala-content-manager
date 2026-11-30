@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Streamliner for Scala Content Manager
 // @namespace    https://github.com/pcherna/streamliner-for-scala-content-manager
-// @version      1.55.2
+// @version      1.55.2.1
 // @description  Conveniences and fixes for Scala Content Manager: dark mode, speedup, text-only menus, search hotkey, host badge, login fix.
 // @match        *://*/ContentManager/*
 // @match        *://*/ContentManager
@@ -9,10 +9,10 @@
 // @noframes
 // @grant        none
 // @license      GPL-3.0-or-later
-// @homepageURL  https://github.com/pcherna/streamliner-for-scala-content-manager
-// @supportURL   https://github.com/pcherna/streamliner-for-scala-content-manager/issues
-// @downloadURL  https://raw.githubusercontent.com/pcherna/streamliner-for-scala-content-manager/main/streamliner.user.js
-// @updateURL    https://raw.githubusercontent.com/pcherna/streamliner-for-scala-content-manager/main/streamliner.user.js
+// @homepageURL  https://github.com/GunnarN68/streamliner-for-scala-content-manager
+// @supportURL   https://github.com/GunnarN68/streamliner-for-scala-content-manager/issues
+// @downloadURL  https://raw.githubusercontent.com/GunnarN68/streamliner-for-scala-content-manager/main/streamliner.user.js
+// @updateURL    https://raw.githubusercontent.com/GunnarN68/streamliner-for-scala-content-manager/main/streamliner.user.js
 // ==/UserScript==
 
 // Streamliner. This one file is both a Tampermonkey userscript and the content script loaded
@@ -235,7 +235,7 @@
     } catch (e) { /* private mode */ }
   }
 
-  var VERSION = '1.55.2';
+  var VERSION = '1.55.2.1';
   var TAG = '[streamliner]';
   var POLL_MS = 250;
   var STYLE_ID = 'cm-helper-speed';
