@@ -734,6 +734,9 @@ test('not Content Manager: without both files in head, the script does nothing',
   const cases = [
     { cm: false },
     { markers: { profiles: null } },
+    { markers: { profiles: null, icon: 'favicon.ico?_=13.70.01' } },
+    { markers: { profiles: null, icon: 'webapp/favicon.ico?_=latest' } },
+    { markers: { profiles: null, icon: 'webapp/favicon.ico?_=13.70.01', main: null } },
     { markers: { main: null } },
     { markers: { profiles: 'images/profiles/?css=false' } },
     { markers: { main: 'js/app/main' } },
@@ -760,6 +763,15 @@ test('Content Manager: the files as 11.01, 11.07, 12.00 and 13.60 write them are
     const app = load({ markers: { main } });
     assert.equal(typeof app.streamliner.version, 'string', main);
   }
+});
+
+test('Content Manager 13.70 boots with its favicon and data-main loader', () => {
+  const app = load({ markers: {
+    profiles: null,
+    icon: 'webapp/favicon.ico?_=13.70.01',
+    main: 'js/dist/main.js?_=13.70.01'
+  } });
+  assert.equal(app.streamliner.version, '1.55.2');
 });
 
 // A stand-in for the app's language file: jquery.i18n.properties answers a

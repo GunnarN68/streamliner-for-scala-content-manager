@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Streamliner for Scala Content Manager
 // @namespace    https://github.com/pcherna/streamliner-for-scala-content-manager
-// @version      1.55.0
+// @version      1.55.2
 // @description  Conveniences and fixes for Scala Content Manager: dark mode, speedup, text-only menus, search hotkey, host badge, login fix.
 // @match        *://*/ContentManager/*
 // @match        *://*/ContentManager
@@ -235,7 +235,7 @@
     } catch (e) { /* private mode */ }
   }
 
-  var VERSION = '1.55.0';
+  var VERSION = '1.55.2';
   var TAG = '[streamliner]';
   var POLL_MS = 250;
   var STYLE_ID = 'cm-helper-speed';
@@ -7180,17 +7180,19 @@
 
   // The match pattern names only the path, and other software can live at
   // /ContentManager too. So nothing happens until the page shows two of the
-  // app's own files: the profile stylesheet and the require.js loader that
-  // starts js/main. Every tested version has both in <head>, as static HTML.
+  // app's own files: a profile stylesheet or versioned CM favicon, and the
+  // main loader. These are independent checks; the URL alone is not enough.
   // 11.07 and later add a version cache-buster to data-main, and 11.01 has
   // none. 11.01 also has no js/app/version.js, so that can't be a marker.
-  // 13.60 moved the bundle to js/dist/main.js.
+  // 13.60 moved the bundle to js/dist/main.js. 13.70 no longer includes the
+  // profile stylesheet; its versioned favicon is the alternative marker.
   // The link comes before jquery.js and the loader is the last script. A
   // jQuery that is already there is patched on the spot, and <head> is still
   // being parsed, so the early dark sheet still beats the first paint. The
   // loader fetches main.js later, so the app has not started yet. A page
   // without both gets nothing at all: no listeners, no styles, no console line.
   var PROFILES_CSS = /(^|\/)images\/profiles\/\?css=true$/;
+  var CM_FAVICON = /^webapp\/favicon\.ico\?_=\d+\.\d+\.\d+$/;
   var MAIN_JS = /^js\/(dist\/)?main(\.js(\?_=\d+\.\d+\.\d+)?)?$/;
 
   // The matching value, or null.
@@ -7208,7 +7210,8 @@
   var appMain = null;
 
   function isContentManager() {
-    if (!findMarker('link[href*="images/profiles/"]', 'href', PROFILES_CSS)) return false;
+    if (!findMarker('link[href*="images/profiles/"]', 'href', PROFILES_CSS) &&
+        !findMarker('link[rel~="icon"][href]', 'href', CM_FAVICON)) return false;
     appMain = findMarker('script[data-main]', 'data-main', MAIN_JS);
     return appMain !== null;
   }

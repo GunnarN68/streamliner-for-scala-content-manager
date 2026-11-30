@@ -62,7 +62,7 @@ function load(opts) {
   const warnings = [];
 
   const markers = Object.assign(
-    { profiles: 'images/profiles/?css=true', main: 'js/main.js?_=13.50.02' },
+    { profiles: 'images/profiles/?css=true', icon: null, main: 'js/main.js?_=13.50.02' },
     opts.markers || {});
   function marker(tag, attr, value) {
     if (opts.cm === false || value === null) return [];
@@ -91,6 +91,7 @@ function load(opts) {
     querySelector() { return null; },
     querySelectorAll(selector) {
       if (/^link\[href\*="images\/profiles\//.test(selector)) return marker('link', 'href', markers.profiles);
+      if (selector === 'link[rel~="icon"][href]') return marker('link', 'href', markers.icon);
       if (selector === 'script[data-main]') return marker('script', 'data-main', markers.main);
       return [];
     },
