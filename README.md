@@ -208,8 +208,7 @@ Streamliner is tested against the following versions of Scala Content Manager.
 
 Please report bugs and request features on [GitHub Issues](https://github.com/pcherna/streamliner-for-scala-content-manager/issues).
 
-I'm available for contract work on Scala Content Manager, including
-setup, scripting, troubleshooting, and custom tooling. Email me at [consulting@nightblade.net](mailto:consulting@nightblade.net).
+[Peter Cherna](https://github.com/pcherna) is available for contract work on Scala digital signage systems, including Content Manager, Player, and Designer. His work includes setup, scripting, data integration, troubleshooting, and custom tooling. Email him at [consulting@nightblade.net](mailto:consulting@nightblade.net).
 
 ## Scala
 
