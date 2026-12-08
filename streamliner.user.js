@@ -2046,6 +2046,9 @@
   var playerMetadataCache = {};
   var rustDeskPlayers = {};
   var rustDeskLoading = {};
+  var rustDeskRetryAt = {};
+  var rustDeskDefinitionsRetryAt = 0;
+  var RUSTDESK_RETRY_MS = 30000;
   var playerMetadataErrors = {};
   var playerMetadataRefreshing = false;
   var playerMetadataProgress = '';
@@ -2209,7 +2212,13 @@
         playerMetadataDefinitions = data.list.filter(function (item) {
           return item && typeof item.id === 'number' && typeof item.name === 'string';
         }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
-      } else playerMetadataFailed = true;
+      } else {
+        playerMetadataFailed = true;
+        if (CONFIG.rustDeskLinks) {
+          rustDeskDefinitionsRetryAt = Date.now() + RUSTDESK_RETRY_MS;
+          scheduleRustDeskRetry();
+        }
+      }
       playerMetadataRevision++;
       applyPlayerMetadata();
     });
@@ -2283,6 +2292,12 @@
     });
   }
 
+  function scheduleRustDeskRetry() {
+    nativeSetTimeout(function () {
+      if (CONFIG.rustDeskLinks && playerListVisible()) applyPlayerMetadata();
+    }, RUSTDESK_RETRY_MS + 100);
+  }
+
   function applyRustDeskLinks() {
     var rows = playerMetadataRows();
     if (!CONFIG.rustDeskLinks || !playerListVisible()) {
@@ -2291,10 +2306,21 @@
       return;
     }
     if (!appJquery() || !usageApiBase()) return;
-    if (!playerMetadataDefinitions) loadPlayerMetadataDefinitions();
+    // Metadata has priority. Wait for its definitions before showing even a
+    // description-based link, so it cannot briefly point to the wrong ID.
+    if (!playerMetadataDefinitions) {
+      if (!playerMetadataLoading &&
+          (!playerMetadataFailed || Date.now() >= rustDeskDefinitionsRetryAt)) {
+        loadPlayerMetadataDefinitions(playerMetadataFailed);
+      }
+      return;
+    }
     renderRustDeskLinks(rows);
     var ids = rows.map(function (row) { return row.getAttribute('data-id'); })
-      .filter(function (id) { return !rustDeskPlayers[id] && !rustDeskLoading[id]; });
+      .filter(function (id) {
+        return !rustDeskPlayers[id] && !rustDeskLoading[id] &&
+          (!rustDeskRetryAt[id] || Date.now() >= rustDeskRetryAt[id]);
+      });
     if (!ids.length) return;
     ids.forEach(function (id) { rustDeskLoading[id] = true; });
     var filters = JSON.stringify({ id: { values: ids.map(function (id) { return Number(id); }) } });
@@ -2312,9 +2338,15 @@
       });
       ids.forEach(function (id) {
         delete rustDeskLoading[id];
-        // Remember absent players as well, so a failed request does not loop.
-        if (!rustDeskPlayers[id]) rustDeskPlayers[id] = found[id] || {};
+        if (found[id]) {
+          if (!rustDeskPlayers[id]) rustDeskPlayers[id] = found[id];
+          delete rustDeskRetryAt[id];
+        } else if (!rustDeskPlayers[id]) {
+          // Do not cache a missing player or a failed request as an empty ID.
+          rustDeskRetryAt[id] = Date.now() + RUSTDESK_RETRY_MS;
+        }
       });
+      if (ids.some(function (id) { return !!rustDeskRetryAt[id]; })) scheduleRustDeskRetry();
       if (playerListVisible() && CONFIG.rustDeskLinks) renderRustDeskLinks(playerMetadataRows());
     });
   }
