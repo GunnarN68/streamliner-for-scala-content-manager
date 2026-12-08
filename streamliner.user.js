@@ -2239,19 +2239,26 @@
   }
 
   function rustDeskId(player, definitions) {
-    var value = null;
-    var field = (definitions || []).filter(function (item) {
-      return /^(?:rust\s*desk\s*(?:id)?|rd)$/i.test(item.name.trim());
-    })[0];
-    if (field && player.values) value = player.values[field.id];
-    if (value !== null && value !== undefined && value !== '' &&
-        !/^[A-Za-z0-9][A-Za-z0-9._-]{2,}$/.test(String(value).trim())) value = null;
-    if (!value && player.description) {
-      var match = String(player.description).match(/(?:^|[\s,;])RD:\s*([A-Za-z0-9][A-Za-z0-9._-]{2,})\b/i);
-      if (match) value = match[1];
+    var valid = /^[A-Za-z0-9][A-Za-z0-9._-]{2,}$/;
+    // Prefer the explicit field, but check every supported field before using
+    // the description. A server can have both RustDesk ID and RD definitions.
+    var fields = (definitions || []).filter(function (item) {
+      return item && typeof item.name === 'string' &&
+        /^(?:rust\s*desk\s*(?:id)?|rd)$/i.test(item.name.trim());
+    }).sort(function (a, b) {
+      return (/^rd$/i.test(a.name.trim()) ? 1 : 0) -
+        (/^rd$/i.test(b.name.trim()) ? 1 : 0);
+    });
+    for (var i = 0; i < fields.length; i++) {
+      var value = player.values && player.values[fields[i].id];
+      var id = String(value == null ? '' : value).trim();
+      if (valid.test(id)) return id;
     }
-    value = String(value || '').trim();
-    return /^[A-Za-z0-9][A-Za-z0-9._-]{2,}$/.test(value) ? value : null;
+    if (!player.description) return null;
+    // Capture the whole token, including characters we reject, so an invalid
+    // ID cannot be shortened into a different valid ID.
+    var match = String(player.description).match(/(?:^|[\s,;])RD:\s*([^\s,;]+)/i);
+    return match && valid.test(match[1]) ? match[1] : null;
   }
 
   function renderRustDeskLinks(rows) {
@@ -2447,6 +2454,14 @@
   }
 
   // Sort the player rows currently loaded by Scala, including optional metadata.
+  function playerSortValue(row, index) {
+    var cell = row.children[index];
+    if (!cell) return '';
+    var name = cell.querySelector('[data-streamliner-rustdesk]') &&
+      cell.querySelector('a[href*="#player/"]');
+    return String(name ? name.textContent : cell.textContent || '').trim();
+  }
+
   function applyPlayerListFilterSort(list) {
     var header = list.querySelector('li.header.columns');
     if (!header) return;
@@ -2458,8 +2473,8 @@
     var index = Number(playerListSort.key);
     if (!isFinite(index)) return;
     rows.sort(function (a, b) {
-      var av = (a.children[index] && a.children[index].textContent || '').trim();
-      var bv = (b.children[index] && b.children[index].textContent || '').trim();
+      var av = playerSortValue(a, index);
+      var bv = playerSortValue(b, index);
       var an = Number(av.replace(/,/g, ''));
       var bn = Number(bv.replace(/,/g, ''));
       var comparison = av !== '' && bv !== '' && isFinite(an) && isFinite(bn)
@@ -7394,6 +7409,7 @@
         scaleTimeList: scaleTimeList,
         sameShape: sameShape,
         rustDeskId: rustDeskId,
+        playerSortValue: playerSortValue,
         cssValue: cssValue,
         parseHotkey: parseHotkey,
         matchesHotkey: matchesHotkey,
