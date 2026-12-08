@@ -2252,7 +2252,8 @@
     // Prefer the explicit field, but check every supported field before using
     // the description. A server can have both RustDesk ID and RD definitions.
     var fields = (definitions || []).filter(function (item) {
-      return item && typeof item.name === 'string' &&
+      return item && item.datatype === 'STRING' && item.valueType !== 'PICKLIST' &&
+        typeof item.name === 'string' &&
         /^(?:rust\s*desk\s*(?:id)?|rd)$/i.test(item.name.trim());
     }).sort(function (a, b) {
       return (/^rd$/i.test(a.name.trim()) ? 1 : 0) -
@@ -2260,7 +2261,8 @@
     });
     for (var i = 0; i < fields.length; i++) {
       var value = player.values && player.values[fields[i].id];
-      var id = String(value == null ? '' : value).trim();
+      if (typeof value !== 'string') continue;
+      var id = value.trim();
       if (valid.test(id)) return id;
     }
     if (!player.description) return null;
