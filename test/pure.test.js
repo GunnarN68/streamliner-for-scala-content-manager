@@ -16,6 +16,17 @@ function withConfig(config, extra) {
   return load(Object.assign({ storage: { streamlinerConfig: JSON.stringify(config) } }, extra || {}));
 }
 
+test('RustDesk IDs prefer metadata and fall back to RD: in the description', () => {
+  const { rustDeskId } = load().internals;
+  const fields = [{ id: 7, name: 'RustDesk ID' }];
+  assert.equal(rustDeskId({ values: { 7: '123456789' }, description: 'RD: 987654321' }, fields), '123456789');
+  assert.equal(rustDeskId({ values: {}, description: 'Office screen; RD: 987654321' }, fields), '987654321');
+  assert.equal(rustDeskId({ values: { 7: 'bad/path' }, description: 'RD: 987654321' }, fields), '987654321');
+  assert.equal(rustDeskId({ values: { 7: 'bad/path' }, description: '' }, fields), null);
+  assert.equal(rustDeskId({ values: { 3: '123456789' } }, [{ id: 3, name: 'RD' }]), '123456789');
+  assert.equal(rustDeskId({ values: {}, description: 'No remote ID' }, fields), null);
+});
+
 test('loads against the bare window without throwing, and sweeps cleanly', () => {
   const app = load();
   assert.equal(typeof app.streamliner.version, 'string');

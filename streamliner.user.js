@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Streamliner for Scala Content Manager
 // @namespace    https://github.com/pcherna/streamliner-for-scala-content-manager
-// @version      1.55.2.1
+// @version      1.55.2.2
 // @description  Conveniences and fixes for Scala Content Manager: dark mode, speedup, text-only menus, search hotkey, host badge, login fix.
 // @match        *://*/ContentManager/*
 // @match        *://*/ContentManager
@@ -135,6 +135,9 @@
 
     // Enables the added columns and local sorting on the Players page.
     playerMetadataColumnsEnabled: true,
+    // Shows a RustDesk link beside players with a RustDesk ID metadata value
+    // or an RD: token in their description.
+    rustDeskLinks: true,
 
     // Player Properties gives each display's channel picker 200px, which cuts
     // off all but a short channel name. This widens it.
@@ -235,7 +238,7 @@
     } catch (e) { /* private mode */ }
   }
 
-  var VERSION = '1.55.2.1';
+  var VERSION = '1.55.2.2';
   var TAG = '[streamliner]';
   var POLL_MS = 250;
   var STYLE_ID = 'cm-helper-speed';
@@ -2041,6 +2044,8 @@
   var playerMetadataLoading = false;
   var playerMetadataFailed = false;
   var playerMetadataCache = {};
+  var rustDeskPlayers = {};
+  var rustDeskLoading = {};
   var playerMetadataErrors = {};
   var playerMetadataRefreshing = false;
   var playerMetadataProgress = '';
@@ -2109,7 +2114,7 @@
     function fetchBatch(offset) {
       if (generation !== playerAll.generation) return;
       var path = 'players/search?offset=' + offset + '&limit=' + PLAYER_ALL_BATCH +
-        '&sort=name&listOnly=true&fields=' + encodeURIComponent('id,name,metadataValue') +
+        '&sort=name&listOnly=true&fields=' + encodeURIComponent('id,name,description,metadataValue') +
         '&search=' + encodeURIComponent(query.search) +
         '&filters=' + encodeURIComponent(query.filters);
       playerAll.xhr = jq.ajax({
@@ -2129,7 +2134,8 @@
             seen[player.id] = true;
             added++;
             var values = playerMetadataValues(player);
-            playerAll.rows.push({ id: player.id, name: String(player.name || ''), values: values });
+            playerAll.rows.push({ id: player.id, name: String(player.name || ''),
+              description: player.description, values: values });
             playerMetadataCache[String(player.id)] = { values: values, at: Date.now() };
           });
           // A repeated page means this server ignored offset; never claim that
@@ -2232,6 +2238,80 @@
     return values;
   }
 
+  function rustDeskId(player, definitions) {
+    var value = null;
+    var field = (definitions || []).filter(function (item) {
+      return /^(?:rust\s*desk\s*(?:id)?|rd)$/i.test(item.name.trim());
+    })[0];
+    if (field && player.values) value = player.values[field.id];
+    if (value !== null && value !== undefined && value !== '' &&
+        !/^[A-Za-z0-9][A-Za-z0-9._-]{2,}$/.test(String(value).trim())) value = null;
+    if (!value && player.description) {
+      var match = String(player.description).match(/(?:^|[\s,;])RD:\s*([A-Za-z0-9][A-Za-z0-9._-]{2,})\b/i);
+      if (match) value = match[1];
+    }
+    value = String(value || '').trim();
+    return /^[A-Za-z0-9][A-Za-z0-9._-]{2,}$/.test(value) ? value : null;
+  }
+
+  function renderRustDeskLinks(rows) {
+    rows.forEach(function (row) {
+      var player = rustDeskPlayers[row.getAttribute('data-id')];
+      var id = player && rustDeskId(player, playerMetadataDefinitions);
+      var link = row.querySelector('[data-streamliner-rustdesk]');
+      if (!id) { if (link) link.remove(); return; }
+      var name = row.querySelector('a[href*="#player/"]');
+      if (!name || !name.parentNode) return;
+      if (!link) {
+        link = document.createElement('a');
+        link.setAttribute('data-cm-helper', 'true');
+        link.setAttribute('data-streamliner-rustdesk', 'true');
+        link.textContent = 'RustDesk';
+        link.style.cssText = 'margin-left:8px;white-space:nowrap;';
+        link.addEventListener('click', function (event) { event.stopPropagation(); });
+        name.parentNode.insertBefore(link, name.nextSibling);
+      }
+      link.href = 'rustdesk://' + encodeURIComponent(id);
+      link.title = 'Connect to ' + id + ' in RustDesk';
+    });
+  }
+
+  function applyRustDeskLinks() {
+    var rows = playerMetadataRows();
+    if (!CONFIG.rustDeskLinks || !playerListVisible()) {
+      Array.prototype.forEach.call(document.querySelectorAll('[data-streamliner-rustdesk]'),
+        function (link) { link.remove(); });
+      return;
+    }
+    if (!appJquery() || !usageApiBase()) return;
+    if (!playerMetadataDefinitions) loadPlayerMetadataDefinitions();
+    renderRustDeskLinks(rows);
+    var ids = rows.map(function (row) { return row.getAttribute('data-id'); })
+      .filter(function (id) { return !rustDeskPlayers[id] && !rustDeskLoading[id]; });
+    if (!ids.length) return;
+    ids.forEach(function (id) { rustDeskLoading[id] = true; });
+    var filters = JSON.stringify({ id: { values: ids.map(function (id) { return Number(id); }) } });
+    var path = 'players/search?offset=0&limit=' + ids.length + '&sort=name&listOnly=true' +
+      '&fields=' + encodeURIComponent('id,description,metadataValue') +
+      '&filters=' + encodeURIComponent(filters);
+    playerMetadataGet(path, function (data) {
+      var found = {};
+      if (data && Array.isArray(data.list)) data.list.forEach(function (player) {
+        if (!player || player.id === undefined) return;
+        found[String(player.id)] = {
+          description: player.description,
+          values: playerMetadataValues(player)
+        };
+      });
+      ids.forEach(function (id) {
+        delete rustDeskLoading[id];
+        // Remember absent players as well, so a failed request does not loop.
+        if (!rustDeskPlayers[id]) rustDeskPlayers[id] = found[id] || {};
+      });
+      if (playerListVisible() && CONFIG.rustDeskLinks) renderRustDeskLinks(playerMetadataRows());
+    });
+  }
+
   function playerMetadataText(value, definition) {
     if (value === null || value === undefined || value === '') return '—';
     if (definition.datatype === 'BOOLEAN') {
@@ -2260,7 +2340,7 @@
     applyPlayerMetadata();
     var filters = JSON.stringify({ id: { values: ids.map(function (id) { return Number(id); }) } });
     var path = 'players/search?offset=0&limit=' + ids.length + '&sort=name&listOnly=true' +
-      '&fields=' + encodeURIComponent('id,metadataValue') +
+      '&fields=' + encodeURIComponent('id,description,metadataValue') +
       '&filters=' + encodeURIComponent(filters);
     playerMetadataGet(path, function (data) {
       if (generation !== playerMetadataFetchGeneration) return;
@@ -2277,6 +2357,10 @@
         // Content Manager may omit metadataValue when a player has no values.
         if (player) {
           playerMetadataCache[id] = { values: playerMetadataValues(player), at: Date.now() };
+          rustDeskPlayers[id] = {
+            description: player.description,
+            values: playerMetadataCache[id].values
+          };
           delete playerMetadataErrors[id];
         } else {
           playerMetadataErrors[id] = true;
@@ -2647,7 +2731,7 @@
       host.insertBefore(panel, list);
     }
     var signature = [playerAll.revision, playerAll.page, playerAll.sortKey,
-      playerAll.direction, playerMetadataColumns.join(',')].join('|');
+      playerAll.direction, playerMetadataColumns.join(','), CONFIG.rustDeskLinks].join('|');
     if (panel.getAttribute('data-render-key') === signature) return;
     panel.setAttribute('data-render-key', signature);
     panel.textContent = '';
@@ -2789,6 +2873,15 @@
       link.href = '#player/' + encodeURIComponent(player.id);
       link.textContent = player.name || String(player.id);
       nameCell.appendChild(link);
+      var remoteId = CONFIG.rustDeskLinks && rustDeskId(player, playerMetadataDefinitions);
+      if (remoteId) {
+        var remote = document.createElement('a');
+        remote.href = 'rustdesk://' + encodeURIComponent(remoteId);
+        remote.textContent = 'RustDesk';
+        remote.title = 'Connect to ' + remoteId + ' in RustDesk';
+        remote.style.cssText = 'margin-left:8px;white-space:nowrap;';
+        nameCell.appendChild(remote);
+      }
       tr.appendChild(nameCell);
       columns.forEach(function (column) {
         var td = document.createElement('td');
@@ -3637,9 +3730,11 @@
   function applyPlayerMetadata() {
     if (!playerListVisible()) {
       if (playerAll.mode) stopPlayerAllMode();
+      applyRustDeskLinks();
       return;
     }
     if (playerAll.mode && playerAll.queryKey !== playerAllQuery().key) stopPlayerAllMode();
+    applyRustDeskLinks();
     if (!CONFIG.playerMetadataColumnsEnabled) {
       renderPlayerMetadataList();
       return;
@@ -6268,6 +6363,13 @@
       advanced: []
     },
     {
+      title: 'RustDesk Links',
+      master: 'rustDeskLinks',
+      blurb: 'Adds a RustDesk link beside each player with a RustDesk ID (or RD) metadata ' +
+             'value or an RD: token in its description. Metadata takes priority.',
+      advanced: []
+    },
+    {
       title: 'Network Activity Shortcut and Filters',
       master: 'networkActivityFilters',
       blurb: 'Adds Network Activity directly below Player Problems in the compact left menu, ' +
@@ -7291,6 +7393,7 @@
         scale: scale,
         scaleTimeList: scaleTimeList,
         sameShape: sameShape,
+        rustDeskId: rustDeskId,
         cssValue: cssValue,
         parseHotkey: parseHotkey,
         matchesHotkey: matchesHotkey,
