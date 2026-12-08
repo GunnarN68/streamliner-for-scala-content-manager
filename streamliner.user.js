@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Streamliner for Scala Content Manager
 // @namespace    https://github.com/pcherna/streamliner-for-scala-content-manager
-// @version      1.55.2.1
+// @version      1.55.2.2
 // @description  Conveniences and fixes for Scala Content Manager: dark mode, speedup, text-only menus, search hotkey, host badge, login fix.
 // @match        *://*/ContentManager/*
 // @match        *://*/ContentManager
@@ -135,6 +135,9 @@
 
     // Enables the added columns and local sorting on the Players page.
     playerMetadataColumnsEnabled: true,
+    // Shows a RustDesk link beside players with a RustDesk ID metadata value
+    // or an RD: token in their description.
+    rustDeskLinks: true,
 
     // Player Properties gives each display's channel picker 200px, which cuts
     // off all but a short channel name. This widens it.
@@ -235,7 +238,7 @@
     } catch (e) { /* private mode */ }
   }
 
-  var VERSION = '1.55.2.1';
+  var VERSION = '1.55.2.2';
   var TAG = '[streamliner]';
   var POLL_MS = 250;
   var STYLE_ID = 'cm-helper-speed';
@@ -2041,6 +2044,11 @@
   var playerMetadataLoading = false;
   var playerMetadataFailed = false;
   var playerMetadataCache = {};
+  var rustDeskPlayers = {};
+  var rustDeskLoading = {};
+  var rustDeskRetryAt = {};
+  var rustDeskDefinitionsRetryAt = 0;
+  var RUSTDESK_RETRY_MS = 30000;
   var playerMetadataErrors = {};
   var playerMetadataRefreshing = false;
   var playerMetadataProgress = '';
@@ -2109,7 +2117,7 @@
     function fetchBatch(offset) {
       if (generation !== playerAll.generation) return;
       var path = 'players/search?offset=' + offset + '&limit=' + PLAYER_ALL_BATCH +
-        '&sort=name&listOnly=true&fields=' + encodeURIComponent('id,name,metadataValue') +
+        '&sort=name&listOnly=true&fields=' + encodeURIComponent('id,name,description,metadataValue') +
         '&search=' + encodeURIComponent(query.search) +
         '&filters=' + encodeURIComponent(query.filters);
       playerAll.xhr = jq.ajax({
@@ -2129,7 +2137,8 @@
             seen[player.id] = true;
             added++;
             var values = playerMetadataValues(player);
-            playerAll.rows.push({ id: player.id, name: String(player.name || ''), values: values });
+            playerAll.rows.push({ id: player.id, name: String(player.name || ''),
+              description: player.description, values: values });
             playerMetadataCache[String(player.id)] = { values: values, at: Date.now() };
           });
           // A repeated page means this server ignored offset; never claim that
@@ -2203,7 +2212,13 @@
         playerMetadataDefinitions = data.list.filter(function (item) {
           return item && typeof item.id === 'number' && typeof item.name === 'string';
         }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
-      } else playerMetadataFailed = true;
+      } else {
+        playerMetadataFailed = true;
+        if (CONFIG.rustDeskLinks) {
+          rustDeskDefinitionsRetryAt = Date.now() + RUSTDESK_RETRY_MS;
+          scheduleRustDeskRetry();
+        }
+      }
       playerMetadataRevision++;
       applyPlayerMetadata();
     });
@@ -2230,6 +2245,108 @@
       values[definition.id] = entry.value;
     });
     return values;
+  }
+
+  function rustDeskId(player, definitions) {
+    var valid = /^[A-Za-z0-9][A-Za-z0-9._-]{2,}$/;
+    // Only the exact, plain-text field is supported. Check every matching
+    // definition in case a server has duplicate fields with the same name.
+    var fields = (definitions || []).filter(function (item) {
+      return item && item.datatype === 'STRING' && item.valueType !== 'PICKLIST' &&
+        item.name === 'RustDesk ID';
+    });
+    for (var i = 0; i < fields.length; i++) {
+      var value = player.values && player.values[fields[i].id];
+      if (typeof value !== 'string') continue;
+      var id = value.trim();
+      if (valid.test(id)) return id;
+    }
+    if (!player.description) return null;
+    // Capture the whole token, including characters we reject, so an invalid
+    // ID cannot be shortened into a different valid ID.
+    var match = String(player.description).match(/(?:^|[\s,;])RD:\s*([^\s,;]+)/i);
+    return match && valid.test(match[1]) ? match[1] : null;
+  }
+
+  function renderRustDeskLinks(rows) {
+    rows.forEach(function (row) {
+      var player = rustDeskPlayers[row.getAttribute('data-id')];
+      var id = player && rustDeskId(player, playerMetadataDefinitions);
+      var link = row.querySelector('[data-streamliner-rustdesk]');
+      if (!id) { if (link) link.remove(); return; }
+      var name = row.querySelector('a[href*="#player/"]');
+      if (!name || !name.parentNode) return;
+      if (!link) {
+        link = document.createElement('a');
+        link.setAttribute('data-cm-helper', 'true');
+        link.setAttribute('data-streamliner-rustdesk', 'true');
+        link.textContent = 'RustDesk';
+        link.style.cssText = 'margin-left:8px;white-space:nowrap;';
+        link.addEventListener('click', function (event) { event.stopPropagation(); });
+        name.parentNode.insertBefore(link, name.nextSibling);
+      }
+      link.href = 'rustdesk://' + encodeURIComponent(id);
+      link.title = 'Connect to ' + id + ' in RustDesk';
+    });
+  }
+
+  function scheduleRustDeskRetry() {
+    nativeSetTimeout(function () {
+      if (CONFIG.rustDeskLinks && playerListVisible()) applyPlayerMetadata();
+    }, RUSTDESK_RETRY_MS + 100);
+  }
+
+  function applyRustDeskLinks() {
+    var rows = playerMetadataRows();
+    if (!CONFIG.rustDeskLinks || !playerListVisible()) {
+      Array.prototype.forEach.call(document.querySelectorAll('[data-streamliner-rustdesk]'),
+        function (link) { link.remove(); });
+      return;
+    }
+    if (!appJquery() || !usageApiBase()) return;
+    // Metadata has priority. Wait for its definitions before showing even a
+    // description-based link, so it cannot briefly point to the wrong ID.
+    if (!playerMetadataDefinitions) {
+      if (!playerMetadataLoading &&
+          (!playerMetadataFailed || Date.now() >= rustDeskDefinitionsRetryAt)) {
+        loadPlayerMetadataDefinitions(playerMetadataFailed);
+      }
+      return;
+    }
+    renderRustDeskLinks(rows);
+    var ids = rows.map(function (row) { return row.getAttribute('data-id'); })
+      .filter(function (id) {
+        return !rustDeskPlayers[id] && !rustDeskLoading[id] &&
+          (!rustDeskRetryAt[id] || Date.now() >= rustDeskRetryAt[id]);
+      });
+    if (!ids.length) return;
+    ids.forEach(function (id) { rustDeskLoading[id] = true; });
+    var filters = JSON.stringify({ id: { values: ids.map(function (id) { return Number(id); }) } });
+    var path = 'players/search?offset=0&limit=' + ids.length + '&sort=name&listOnly=true' +
+      '&fields=' + encodeURIComponent('id,description,metadataValue') +
+      '&filters=' + encodeURIComponent(filters);
+    playerMetadataGet(path, function (data) {
+      var found = {};
+      if (data && Array.isArray(data.list)) data.list.forEach(function (player) {
+        if (!player || player.id === undefined) return;
+        found[String(player.id)] = {
+          description: player.description,
+          values: playerMetadataValues(player)
+        };
+      });
+      ids.forEach(function (id) {
+        delete rustDeskLoading[id];
+        if (found[id]) {
+          if (!rustDeskPlayers[id]) rustDeskPlayers[id] = found[id];
+          delete rustDeskRetryAt[id];
+        } else if (!rustDeskPlayers[id]) {
+          // Do not cache a missing player or a failed request as an empty ID.
+          rustDeskRetryAt[id] = Date.now() + RUSTDESK_RETRY_MS;
+        }
+      });
+      if (ids.some(function (id) { return !!rustDeskRetryAt[id]; })) scheduleRustDeskRetry();
+      if (playerListVisible() && CONFIG.rustDeskLinks) renderRustDeskLinks(playerMetadataRows());
+    });
   }
 
   function playerMetadataText(value, definition) {
@@ -2260,7 +2377,7 @@
     applyPlayerMetadata();
     var filters = JSON.stringify({ id: { values: ids.map(function (id) { return Number(id); }) } });
     var path = 'players/search?offset=0&limit=' + ids.length + '&sort=name&listOnly=true' +
-      '&fields=' + encodeURIComponent('id,metadataValue') +
+      '&fields=' + encodeURIComponent('id,description,metadataValue') +
       '&filters=' + encodeURIComponent(filters);
     playerMetadataGet(path, function (data) {
       if (generation !== playerMetadataFetchGeneration) return;
@@ -2277,6 +2394,10 @@
         // Content Manager may omit metadataValue when a player has no values.
         if (player) {
           playerMetadataCache[id] = { values: playerMetadataValues(player), at: Date.now() };
+          rustDeskPlayers[id] = {
+            description: player.description,
+            values: playerMetadataCache[id].values
+          };
           delete playerMetadataErrors[id];
         } else {
           playerMetadataErrors[id] = true;
@@ -2363,6 +2484,14 @@
   }
 
   // Sort the player rows currently loaded by Scala, including optional metadata.
+  function playerSortValue(row, index) {
+    var cell = row.children[index];
+    if (!cell) return '';
+    var name = cell.querySelector('[data-streamliner-rustdesk]') &&
+      cell.querySelector('a[href*="#player/"]');
+    return String(name ? name.textContent : cell.textContent || '').trim();
+  }
+
   function applyPlayerListFilterSort(list) {
     var header = list.querySelector('li.header.columns');
     if (!header) return;
@@ -2374,8 +2503,8 @@
     var index = Number(playerListSort.key);
     if (!isFinite(index)) return;
     rows.sort(function (a, b) {
-      var av = (a.children[index] && a.children[index].textContent || '').trim();
-      var bv = (b.children[index] && b.children[index].textContent || '').trim();
+      var av = playerSortValue(a, index);
+      var bv = playerSortValue(b, index);
       var an = Number(av.replace(/,/g, ''));
       var bn = Number(bv.replace(/,/g, ''));
       var comparison = av !== '' && bv !== '' && isFinite(an) && isFinite(bn)
@@ -2647,7 +2776,7 @@
       host.insertBefore(panel, list);
     }
     var signature = [playerAll.revision, playerAll.page, playerAll.sortKey,
-      playerAll.direction, playerMetadataColumns.join(',')].join('|');
+      playerAll.direction, playerMetadataColumns.join(','), CONFIG.rustDeskLinks].join('|');
     if (panel.getAttribute('data-render-key') === signature) return;
     panel.setAttribute('data-render-key', signature);
     panel.textContent = '';
@@ -2789,6 +2918,15 @@
       link.href = '#player/' + encodeURIComponent(player.id);
       link.textContent = player.name || String(player.id);
       nameCell.appendChild(link);
+      var remoteId = CONFIG.rustDeskLinks && rustDeskId(player, playerMetadataDefinitions);
+      if (remoteId) {
+        var remote = document.createElement('a');
+        remote.href = 'rustdesk://' + encodeURIComponent(remoteId);
+        remote.textContent = 'RustDesk';
+        remote.title = 'Connect to ' + remoteId + ' in RustDesk';
+        remote.style.cssText = 'margin-left:8px;white-space:nowrap;';
+        nameCell.appendChild(remote);
+      }
       tr.appendChild(nameCell);
       columns.forEach(function (column) {
         var td = document.createElement('td');
@@ -3637,9 +3775,11 @@
   function applyPlayerMetadata() {
     if (!playerListVisible()) {
       if (playerAll.mode) stopPlayerAllMode();
+      applyRustDeskLinks();
       return;
     }
     if (playerAll.mode && playerAll.queryKey !== playerAllQuery().key) stopPlayerAllMode();
+    applyRustDeskLinks();
     if (!CONFIG.playerMetadataColumnsEnabled) {
       renderPlayerMetadataList();
       return;
@@ -6268,6 +6408,13 @@
       advanced: []
     },
     {
+      title: 'RustDesk Links',
+      master: 'rustDeskLinks',
+      blurb: 'Adds a RustDesk link beside each player with a plain string RustDesk ID ' +
+             'metadata value or an RD: token in its description. Metadata takes priority.',
+      advanced: []
+    },
+    {
       title: 'Network Activity Shortcut and Filters',
       master: 'networkActivityFilters',
       blurb: 'Adds Network Activity directly below Player Problems in the compact left menu, ' +
@@ -7291,6 +7438,8 @@
         scale: scale,
         scaleTimeList: scaleTimeList,
         sameShape: sameShape,
+        rustDeskId: rustDeskId,
+        playerSortValue: playerSortValue,
         cssValue: cssValue,
         parseHotkey: parseHotkey,
         matchesHotkey: matchesHotkey,

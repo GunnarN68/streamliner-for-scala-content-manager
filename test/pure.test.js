@@ -16,6 +16,48 @@ function withConfig(config, extra) {
   return load(Object.assign({ storage: { streamlinerConfig: JSON.stringify(config) } }, extra || {}));
 }
 
+test('RustDesk IDs prefer metadata and fall back to RD: in the description', () => {
+  const { rustDeskId } = load().internals;
+  const fields = [
+    { id: 7, name: 'RustDesk ID', datatype: 'STRING' },
+    { id: 3, name: 'RustDesk ID', datatype: 'STRING' }
+  ];
+  assert.equal(rustDeskId({ values: { 7: '123456789' }, description: 'RD: 987654321' }, fields), '123456789');
+  assert.equal(rustDeskId({ values: { 3: '555555555' }, description: 'RD: 987654321' }, fields), '555555555');
+  assert.equal(rustDeskId({ values: { 7: 'bad/path', 3: '555555555' } }, fields), '555555555');
+  assert.equal(rustDeskId({ values: {}, description: 'Office screen; RD: 987654321' }, fields), '987654321');
+  assert.equal(rustDeskId({ values: { 7: 'bad/path' }, description: 'RD: 987654321' }, fields), '987654321');
+  assert.equal(rustDeskId({ values: { 7: 'bad/path' }, description: '' }, fields), null);
+  assert.equal(rustDeskId({ values: { 7: 123456789 }, description: '' }, fields), null);
+  assert.equal(rustDeskId({ values: { 7: '123456789' }, description: 'RD: 987654321' },
+    [{ id: 7, name: 'RustDesk ID', datatype: 'STRING', valueType: 'PICKLIST' }]), '987654321');
+  assert.equal(rustDeskId({ values: { 7: '123456789' }, description: '' },
+    [{ id: 7, name: 'RustDesk ID', datatype: 'INTEGER' }]), null);
+  assert.equal(rustDeskId({ values: { 7: '123456789' }, description: '' },
+    [{ id: 7, name: 'RD', datatype: 'STRING' }]), null);
+  assert.equal(rustDeskId({ values: { 7: '123456789' }, description: '' },
+    [{ id: 7, name: 'rustdesk id', datatype: 'STRING' }]), null);
+  assert.equal(rustDeskId({ values: {}, description: 'RD: 123456789/path' }, fields), null);
+  assert.equal(rustDeskId({ values: {}, description: 'RD: 123456789@other' }, fields), null);
+  assert.equal(rustDeskId({ values: {}, description: 'RD: abc-' }, fields), 'abc-');
+  assert.equal(rustDeskId({ values: {}, description: 'No remote ID' }, fields), null);
+});
+
+test('player sort reads the native name without the RustDesk link label', () => {
+  const { playerSortValue } = load().internals;
+  const nameCell = {
+    textContent: 'ARustDesk',
+    querySelector(selector) {
+      if (selector === '[data-streamliner-rustdesk]') return {};
+      if (selector === 'a[href*="#player/"]') return { textContent: 'A' };
+      return null;
+    }
+  };
+  assert.equal(playerSortValue({ children: [nameCell] }, 0), 'A');
+  const otherCell = { textContent: '12', querySelector() { return null; } };
+  assert.equal(playerSortValue({ children: [otherCell] }, 0), '12');
+});
+
 test('loads against the bare window without throwing, and sweeps cleanly', () => {
   const app = load();
   assert.equal(typeof app.streamliner.version, 'string');
