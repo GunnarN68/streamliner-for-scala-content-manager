@@ -20,11 +20,11 @@ test('RustDesk IDs prefer metadata and fall back to RD: in the description', () 
   const { rustDeskId } = load().internals;
   const fields = [
     { id: 7, name: 'RustDesk ID', datatype: 'STRING' },
-    { id: 3, name: 'RD', datatype: 'STRING' }
+    { id: 3, name: 'RustDesk ID', datatype: 'STRING' }
   ];
   assert.equal(rustDeskId({ values: { 7: '123456789' }, description: 'RD: 987654321' }, fields), '123456789');
   assert.equal(rustDeskId({ values: { 3: '555555555' }, description: 'RD: 987654321' }, fields), '555555555');
-  assert.equal(rustDeskId({ values: { 7: '123456789', 3: '555555555' } }, fields.slice().reverse()), '123456789');
+  assert.equal(rustDeskId({ values: { 7: 'bad/path', 3: '555555555' } }, fields), '555555555');
   assert.equal(rustDeskId({ values: {}, description: 'Office screen; RD: 987654321' }, fields), '987654321');
   assert.equal(rustDeskId({ values: { 7: 'bad/path' }, description: 'RD: 987654321' }, fields), '987654321');
   assert.equal(rustDeskId({ values: { 7: 'bad/path' }, description: '' }, fields), null);
@@ -33,6 +33,10 @@ test('RustDesk IDs prefer metadata and fall back to RD: in the description', () 
     [{ id: 7, name: 'RustDesk ID', datatype: 'STRING', valueType: 'PICKLIST' }]), '987654321');
   assert.equal(rustDeskId({ values: { 7: '123456789' }, description: '' },
     [{ id: 7, name: 'RustDesk ID', datatype: 'INTEGER' }]), null);
+  assert.equal(rustDeskId({ values: { 7: '123456789' }, description: '' },
+    [{ id: 7, name: 'RD', datatype: 'STRING' }]), null);
+  assert.equal(rustDeskId({ values: { 7: '123456789' }, description: '' },
+    [{ id: 7, name: 'rustdesk id', datatype: 'STRING' }]), null);
   assert.equal(rustDeskId({ values: {}, description: 'RD: 123456789/path' }, fields), null);
   assert.equal(rustDeskId({ values: {}, description: 'RD: 123456789@other' }, fields), null);
   assert.equal(rustDeskId({ values: {}, description: 'RD: abc-' }, fields), 'abc-');

@@ -2249,15 +2249,11 @@
 
   function rustDeskId(player, definitions) {
     var valid = /^[A-Za-z0-9][A-Za-z0-9._-]{2,}$/;
-    // Prefer the explicit field, but check every supported field before using
-    // the description. A server can have both RustDesk ID and RD definitions.
+    // Only the exact, plain-text field is supported. Check every matching
+    // definition in case a server has duplicate fields with the same name.
     var fields = (definitions || []).filter(function (item) {
       return item && item.datatype === 'STRING' && item.valueType !== 'PICKLIST' &&
-        typeof item.name === 'string' &&
-        /^(?:rust\s*desk\s*(?:id)?|rd)$/i.test(item.name.trim());
-    }).sort(function (a, b) {
-      return (/^rd$/i.test(a.name.trim()) ? 1 : 0) -
-        (/^rd$/i.test(b.name.trim()) ? 1 : 0);
+        item.name === 'RustDesk ID';
     });
     for (var i = 0; i < fields.length; i++) {
       var value = player.values && player.values[fields[i].id];
@@ -6414,8 +6410,8 @@
     {
       title: 'RustDesk Links',
       master: 'rustDeskLinks',
-      blurb: 'Adds a RustDesk link beside each player with a RustDesk ID (or RD) metadata ' +
-             'value or an RD: token in its description. Metadata takes priority.',
+      blurb: 'Adds a RustDesk link beside each player with a plain string RustDesk ID ' +
+             'metadata value or an RD: token in its description. Metadata takes priority.',
       advanced: []
     },
     {
