@@ -90,7 +90,7 @@ Click **Update metadata** above the player list to fetch values for the current 
 
 ### RustDesk Links
 
-Streamliner adds a **RustDesk** link beside each player on the Players page when it finds a RustDesk ID. Put the ID in a player metadata field named **RustDesk ID** (or **RD**), or include `RD: 123456789` in the player's description. The metadata field takes priority when both are present. The link opens `rustdesk://123456789` in the installed RustDesk client; your browser may ask before opening the app. Do not put a password in either field. The feature can be turned off in Streamliner Settings.
+Streamliner adds a **RustDesk** link beside each player on the Players page when it finds a RustDesk ID. Put the ID in a player metadata field named **RustDesk ID** (or **RD**), or include `RD: 123456789` in the player's description. The metadata field takes priority when both are present. The link uses `rustdesk://123456789`. It opens the app only when the local RustDesk installation has registered that URL scheme and the browser allows the handoff. A custom branded client may use a different scheme. Do not put a password in either field. The feature can be turned off in Streamliner Settings.
 
 Streamliner reads the IDs for the visible player page in one GET request. Reload the page to pick up a changed ID.
 
